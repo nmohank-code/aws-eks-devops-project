@@ -1,63 +1,38 @@
-name: Welcome Home CI
+name : Welcome home enterprise CI #Name displayed in Github actions interface
 
-on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
+on: # Defines which Github evets to trigger this workflow
+
+  push: # Triggers the workflow when code is pushed
+    branches: # Only trigger for the pushs to the master branch
       - master
 
-permissions:
-  contents: read
+  #pull_request: # Triggers the workflow when pull request targets the master branch
+  #  branches: # Only consider PR's targetting master branches
+   #   - master
 
-jobs:
-  build:
-    name: Build and test
-    runs-on: ubuntu-latest
+  workflow_dispatch: # Allows us to manually triggers the workflow from Github actions
 
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: temurin
-          cache: maven
+permissions: #Defines the permissions granted to the workflow GITHUB_TOKEN
+  contents: read #Allow workflow to read the repository content
 
-      - name: Build and test application
+jobs: # Defines the job that this workflow will execute
+
+  build: # Job identifier
+
+    name: Maven build and test #Human readable format to tell us which job all this about
+    runs-on: [self-hosted, linux, x64, ci-runner] # Defining which runner machine executes the job
+
+    steps: # Define individual steps executed by thhe job
+
+      - name: checkout source code #Download the repository sourcecode to the runner
+        uses: actions/checkout@v4 #Official github actions to checkout the code
+
+      - name: verify Java installed on EC2
+        run: java -version
+
+      - name: Verify maven installed on EC2
+        run: mvn -version
+
+      - name: Maven build and test
         run: mvn -B clean verify -f application/pom.xml
-
-  publish:
-    name: Build Docker image and push to ECR
-    needs: build
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials using OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ap-south-1
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/Dockerfile
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/welcome-home:${{ github.sha }}
