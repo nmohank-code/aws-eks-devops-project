@@ -55,6 +55,7 @@ jobs:
             -Dsonar.projectName="Welcome Home" \
             -Dsonar.sources=application/src/main \
             -Dsonar.java.binaries=application/target/classes
+            -Dsonar.qualitygate.wait=true
 
       # Upload generated JAR to GitHub Actions artifact storage
       - name: Upload JAR artifact
