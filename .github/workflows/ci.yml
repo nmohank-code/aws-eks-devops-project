@@ -44,6 +44,19 @@ jobs:
       - name: Maven build and test
         run: mvn -B clean verify -f application/pom.xml
 
+      # Analyze Java source code using SonarQube
+      - name: SonarQube code analysis
+        env:
+          SONAR_HOST_URL: http://10.10.2.245:9000
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          sonar-scanner \
+            -Dsonar.projectKey=welcome-home \
+            -Dsonar.projectName="Welcome Home" \
+            -Dsonar.sources=application/src/main \
+            -Dsonar.tests=application/src/test \
+            -Dsonar.java.binaries=application/target/classes
+
       # Upload generated JAR to GitHub Actions artifact storage
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
