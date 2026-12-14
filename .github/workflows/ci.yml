@@ -18,6 +18,8 @@ permissions: #Defines the permissions granted to the workflow GITHUB_TOKEN
 
 jobs: # Defines the job that this workflow will execute
 
+#Job#1 - Build and Upload JAR
+
   build: # Job identifier
 
     name: Maven build and test #Human readable format to tell us which job all this about
@@ -36,3 +38,34 @@ jobs: # Defines the job that this workflow will execute
 
       - name: Maven build and test
         run: mvn -B clean verify -f application/pom.xml
+
+      - name: upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: welcome-home-jar
+          path: application/target/welcome-home-1.0.0.jar
+          retention-days: 7
+
+  # JOB 2: Download JAR
+  package:
+
+    name: Download build artifact
+
+    needs: build
+
+    runs-on: [self-hosted, linux, x64, ci-runner]
+
+    steps:
+
+      # Download the artifact uploaded by Job 1
+      - name: Download JAR artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: welcome-home-jar
+          path: application/target
+
+      # Verify the downloaded JAR
+      - name: Verify downloaded JAR
+        run: |
+          ls -lh application/target/
+          file application/target/welcome-home-1.0.0.jar
