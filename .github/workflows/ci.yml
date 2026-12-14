@@ -54,7 +54,6 @@ jobs:
             -Dsonar.projectKey=welcome-home \
             -Dsonar.projectName="Welcome Home" \
             -Dsonar.sources=application/src/main \
-            -Dsonar.tests=application/src/test \
             -Dsonar.java.binaries=application/target/classes
 
       # Upload generated JAR to GitHub Actions artifact storage
