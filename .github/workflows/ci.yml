@@ -1,57 +1,69 @@
-name : Welcome home enterprise CI #Name displayed in Github actions interface
 
-on: # Defines which Github evets to trigger this workflow
+name: Welcome home enterprise CI
 
-  push: # Triggers the workflow when code is pushed
-    branches: # Only trigger for the pushs to the master branch
+on:
+  # Trigger when code is pushed to master
+  push:
+    branches:
       - master
 
-  #pull_request: # Triggers the workflow when pull request targets the master branch
-  #  branches: # Only consider PR's targetting master branches
-   #   - master
+  # Pull request trigger intentionally disabled
+  # pull_request:
+  #   branches:
+  #     - master
 
-  workflow_dispatch: # Allows us to manually triggers the workflow from Github actions
+  # Allow manual execution
+  workflow_dispatch:
 
+# Default permissions for the workflow
+permissions:
+  contents: read
 
-permissions: #Defines the permissions granted to the workflow GITHUB_TOKEN
-  contents: read #Allow workflow to read the repository content
+jobs:
 
-jobs: # Defines the job that this workflow will execute
+  # JOB 1 - Build and upload JAR
 
-#Job#1 - Build and Upload JAR
+  build:
+    name: Maven build and test
+    runs-on: [self-hosted, linux, x64, ci-runner]
 
-  build: # Job identifier
+    steps:
+      # Download source code
+      - name: Checkout source code
+        uses: actions/checkout@v4
 
-    name: Maven build and test #Human readable format to tell us which job all this about
-    runs-on: [self-hosted, linux, x64, ci-runner] # Defining which runner machine executes the job
-
-    steps: # Define individual steps executed by thhe job
-
-      - name: checkout source code #Download the repository sourcecode to the runner
-        uses: actions/checkout@v4 #Official github actions to checkout the code
-
-      - name: verify Java installed on EC2
+      # Verify Java
+      - name: Verify Java installed on EC2
         run: java -version
 
-      - name: Verify maven installed on EC2
+      # Verify Maven
+      - name: Verify Maven installed on EC2
         run: mvn -version
 
+      # Build application and execute tests
       - name: Maven build and test
         run: mvn -B clean verify -f application/pom.xml
 
-      - name: upload JAR artifact
+      # Upload generated JAR to GitHub Actions artifact storage
+      - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: welcome-home-jar
           path: application/target/welcome-home-1.0.0.jar
           retention-days: 7
 
-  # JOB 2 - Download JAR and build Docker image
+
+  # JOB 2 - Download JAR, build Docker image and push to ECR
 
   package:
-    name: Docker image packaging
+    name: Docker packaging and ECR push
     needs: build
     runs-on: [self-hosted, linux, x64, ci-runner]
+
+    # Permissions required for GitHub OIDC authentication
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       # Checkout source code because each job has its own workspace
@@ -71,6 +83,37 @@ jobs: # Defines the job that this workflow will execute
           ls -lh application/target/
           file application/target/welcome-home-1.0.0.jar
 
-      # Build Docker image using the downloaded JAR
+      # Authenticate GitHub Actions with AWS using OIDC
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::751081874094:role/GitHubActions-ECR-Push-Role
+          aws-region: ap-south-1
+
+      # Authenticate Docker with Amazon ECR
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Build Docker image using downloaded JAR
       - name: Build Docker image
         run: docker build -f docker/Dockerfile -t welcome-home:v1 .
+
+      # Tag image with ECR repository URL
+      - name: Tag Docker image
+        run: |
+          docker tag welcome-home:v1 \
+            ${{ steps.login-ecr.outputs.registry }}/welcome-home:v1
+
+      # Push Docker image to Amazon ECR
+      - name: Push Docker image to ECR
+        run: |
+          docker push \
+            ${{ steps.login-ecr.outputs.registry }}/welcome-home:v1
+
+      # Verify pushed image
+      - name: Verify image in ECR
+        run: |
+          aws ecr describe-images \
+            --repository-name welcome-home \
+            --region ap-south-1
